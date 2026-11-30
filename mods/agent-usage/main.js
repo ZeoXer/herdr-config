@@ -1,17 +1,17 @@
 // Agent usage: a sidebar block showing how much of each agent's quota is left.
 //
-// Claude Code: the subscription's 5-hour and 7-day limits, and each running
-// agent's context window, from what claude-statusline.sh (this folder) saves
-// to ~/.cache/herdr-agent-usage/claude/ every time Claude Code redraws its
-// status line. Codex: its plan's rate-limit windows, from the newest session
-// log in ~/.codex/sessions. Antigravity: `agy -p /usage --output-format json`
+// Claude Code & Antigravity: each running agent's context window (and Claude's
+// 5-hour / 7-day limits) from what claude-statusline.sh (this folder) saves
+// to ~/.cache/herdr-agent-usage/<claude|agy>/ every time the status line
+// redraws. Codex: its plan's rate-limit windows, from the newest session
+// log in ~/.codex/sessions. Antigravity quota: `agy -p /usage --output-format json`
 // (no model call, no tokens), per model group. Click an agent to go to it.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
 import { agents, exec, home, readTextFile, run, theme, checking, watchFolder } from "herdr";
 
-const POLL_MS = 15000;
+const POLL_MS = 10000;
 const CODEX_POLL_MS = 60000;
 // agy /usage takes ~2s and no tokens. Checked every AGY_TICK_MS; how often it actually runs
 // depends on what the agy agents are doing (see agyDue).
@@ -46,6 +46,95 @@ find "$d" -name 'rollout-*.jsonl' -mtime -31 -print 2>/dev/null | xargs ls -t 2>
 done
 `;
 const AGY_SCRIPT = `PATH="$HOME/.local/bin:$PATH"; command -v agy >/dev/null || exit 0; cd "$HOME" && agy -p /usage --output-format json`;
+const AGY_CONTEXT_PY = `
+import glob, json, os, re, shutil, sqlite3, subprocess
+locks = glob.glob(os.path.expanduser("~/.gemini/antigravity-cli/presence/*.lock"))
+if not locks:
+    print("{}")
+    raise SystemExit(0)
+lsof = shutil.which("lsof") or "/usr/sbin/lsof"
+ps_bin = shutil.which("ps") or "/bin/ps"
+r = subprocess.run([lsof, "-F", "pn"] + locks, capture_output=True, text=True)
+pid_cid, pid = {}, None
+for line in r.stdout.splitlines():
+    if line.startswith("p"): pid = line[1:]
+    elif line.startswith("n") and pid and line.endswith(".lock"):
+        pid_cid[pid] = os.path.basename(line[1:])[:-5]
+if not pid_cid:
+    print("{}")
+    raise SystemExit(0)
+ps = subprocess.run([ps_bin, "eww", "-o", "pid=,command=", "-p", ",".join(pid_cid)], capture_output=True, text=True)
+term_cid = {}
+for line in ps.stdout.splitlines():
+    parts = line.strip().split(None, 1)
+    if not parts: continue
+    m = re.search(r"\\bHC_TERMINAL_ID=(\\S+)", line)
+    if m and parts[0] in pid_cid: term_cid[m.group(1)] = pid_cid[parts[0]]
+def varint(buf, i):
+    res, s = 0, 0
+    while i < len(buf):
+        b = buf[i]; i += 1
+        res |= (b & 0x7f) << s
+        if not (b & 0x80): return res, i
+        s += 7
+    return res, i
+def pb(buf, d=0, md=3):
+    i, out = 0, []
+    while i < len(buf):
+        try: tag, i = varint(buf, i)
+        except Exception: return None
+        fn, wt = tag >> 3, tag & 7
+        if fn == 0 or wt > 5: return None
+        if wt == 0: v, i = varint(buf, i); out.append((fn, "v", v))
+        elif wt == 1: i += 8; out.append((fn, "f64", 0))
+        elif wt == 2:
+            ln, i = varint(buf, i)
+            if i + ln > len(buf): return None
+            v = buf[i:i+ln]; i += ln
+            sub = pb(v, d + 1, md) if d < md and ln > 2 else None
+            out.append((fn, "m" if sub else "b", sub or v))
+        elif wt == 5: i += 4; out.append((fn, "f32", 0))
+        else: return None
+    return out if i == len(buf) else None
+def win_size(slug):
+    if slug and slug.startswith("claude-"): return 200000
+    if slug and slug.startswith("gpt-"): return 131072
+    return 1048576
+out, cdir = {}, os.path.expanduser("~/.gemini/antigravity-cli/conversations")
+for term, cid in term_cid.items():
+    dbp = os.path.join(cdir, f"{cid}.db")
+    if not os.path.exists(dbp): continue
+    try:
+        db = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True, timeout=1.0)
+        slug, tokens = None, None
+        grow = db.execute("SELECT data FROM gen_metadata ORDER BY idx DESC LIMIT 1").fetchone()
+        if grow:
+            for fn, t, v in (pb(grow[0], 0, 2) or []):
+                if fn == 3 and t == "m":
+                    for sfn, st, sv in v:
+                        if sfn == 28 and st == "b":
+                            slug = sv.decode("utf-8", errors="ignore")
+        for (meta,) in db.execute("SELECT metadata FROM steps WHERE step_type=15 ORDER BY idx DESC LIMIT 10"):
+            for fn, t, v in (pb(meta, 0, 3) or []):
+                if fn == 9 and isinstance(v, list):
+                    vals = {k: val for k, _, val in v if isinstance(val, int)}
+                    if 2 in vals or 5 in vals:
+                        tokens = vals.get(2, 0) + vals.get(5, 0)
+                        break
+            if tokens is not None: break
+        db.close()
+    except Exception:
+        continue
+    if tokens is not None:
+        sz = win_size(slug)
+        used = round(min(100.0, max(0.0, tokens * 100.0 / sz)), 1)
+        mtime = int(max(os.path.getmtime(p) for p in (dbp, dbp + "-wal") if os.path.exists(p)))
+        out[term] = {
+            "at": mtime, "terminal": term, "session_id": cid, "model": slug,
+            "context": {"used_percentage": used, "remaining_percentage": round(max(0.0, 100.0 - used), 1), "input_tokens": tokens, "size": sz},
+        }
+print(json.dumps(out))
+`;
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -71,11 +160,42 @@ function parseJSON(text) {
   try { return text ? JSON.parse(text) : null; } catch { return null; }
 }
 
+const usedPct = (w) => Number(w?.used_percentage ?? w?.used_percent ?? 0);
+
+// Merge rate-limit windows so an idle session omitting 5h or redrawing stale
+// usage for the same reset window cannot erase or roll back fresher limits.
+function mergeWindow(oldW, newW, t) {
+  if (!newW) return oldW;
+  if (!oldW) return newW;
+  const oldR = oldW.resets_at ?? 0;
+  const newR = newW.resets_at ?? 0;
+  if (newR !== oldR) {
+    if (newR > oldR || (oldR <= t && newR > t)) return newW;
+    if (oldR > newR && oldR > t) return oldW;
+    return newW;
+  }
+  return usedPct(newW) >= usedPct(oldW) ? newW : oldW;
+}
+
+function mergeAccountLimits(acc, rec, t) {
+  if (!rec?.rate_limits) return acc;
+  const merged = { ...(acc?.rate_limits ?? {}) };
+  let changed = false;
+  for (const [k, v] of Object.entries(rec.rate_limits)) {
+    if (!v || typeof v !== "object") continue;
+    const chosen = mergeWindow(merged[k], v, t);
+    if (chosen !== merged[k]) changed = true;
+    merged[k] = chosen;
+  }
+  const at = Math.max(acc?.at ?? 0, changed ? (rec.at ?? 0) : 0) || acc?.at || rec.at || null;
+  return { at, rate_limits: merged };
+}
+
 // A window past its reset is full again, even if nobody has said so yet.
 function remaining(w) {
   if (!w) return null;
   if (w.resets_at && w.resets_at <= now()) return { left: 100, resets: null };
-  const used = Number(w.used_percentage ?? w.used_percent ?? 0);
+  const used = usedPct(w);
   return { left: Math.max(0, Math.min(100, 100 - used)), resets: w.resets_at ?? null };
 }
 
@@ -98,6 +218,7 @@ export default class AgentUsage extends View {
     this.agyLast = 0; // seconds; last /usage started
     this.agySig = ""; // agy agents' status+seq at that time
     this.agyBusy = false;
+    this.agyCtxBusy = false;
     this.agyChange = 0; // seconds; last write by any agy run
     if (checking()) return;
     this.load(cx);
@@ -109,22 +230,61 @@ export default class AgentUsage extends View {
     this.watchAgy(cx);
   }
 
-  dir() {
-    return `${home()}/.cache/herdr-agent-usage/claude`;
+  dir(provider = "claude") {
+    return `${home()}/.cache/herdr-agent-usage/${provider}`;
   }
 
   load(cx) {
     cx.spawn(async (cx) => {
-      const account = parseJSON(await readTextFile(`${this.dir()}/_account.json`).catch(() => null));
-      const sessions = {};
+      const t = now();
+      let account = parseJSON(await readTextFile(`${this.dir("claude")}/_account.json`).catch(() => null));
+      const sessions = { ...this.sessions };
+      const seen = new Set();
+      const liveAgy = [];
       for (const a of agents()) {
-        if (a.address.includes("/") || providerOf(a) !== "claude") continue;
-        const rec = parseJSON(await readTextFile(`${this.dir()}/${a.address}.json`).catch(() => null));
-        if (rec) sessions[a.address] = rec;
+        if (a.address.includes("/")) continue;
+        seen.add(a.address);
+        const p = providerOf(a);
+        const cacheDir = p === "claude" ? "claude" : p === "antigravity" ? "agy" : null;
+        if (!cacheDir) continue;
+        if (p === "antigravity") liveAgy.push(a);
+        const rec = parseJSON(await readTextFile(`${this.dir(cacheDir)}/${a.address}.json`).catch(() => null));
+        if (!rec) continue;
+        if (!sessions[a.address] || rec.at >= (sessions[a.address].at ?? 0)) sessions[a.address] = rec;
+        if (p === "claude") account = mergeAccountLimits(account, rec, t);
+      }
+      for (const k of Object.keys(sessions)) {
+        if (!seen.has(k)) delete sessions[k];
       }
       this.claude = account;
       this.sessions = sessions;
       cx.notify();
+
+      const needDb = liveAgy.some((a) => {
+        const rec = sessions[a.address];
+        return !rec || this.agyChange > rec.at || (a.status === "working" && t - rec.at >= 5);
+      });
+      if (needDb && !this.agyCtxBusy) {
+        this.agyCtxBusy = true;
+        try {
+          const r = await exec("python3", ["-c", AGY_CONTEXT_PY], { timeout: 5000 });
+          const fromDb = parseJSON(r.stdout.trim());
+          if (fromDb && typeof fromDb === "object") {
+            let updated = false;
+            for (const [addr, rec] of Object.entries(fromDb)) {
+              if (!this.sessions[addr] || (rec?.at ?? 0) > (this.sessions[addr]?.at ?? 0)) {
+                this.sessions[addr] = rec;
+                updated = true;
+              }
+            }
+            if (updated) cx.notify();
+          }
+        } catch {
+          // Ignore fallback errors; statusLine cache may still populate later.
+        } finally {
+          this.agyCtxBusy = false;
+        }
+      }
     });
   }
 
@@ -148,11 +308,14 @@ export default class AgentUsage extends View {
   // agy runs that aren't Herdr agents (Claude calling `agy -p` from its shell) still write their
   // conversation here; /usage itself doesn't, so this can't trigger itself.
   watchAgy(cx) {
-    cx.spawn(async () => {
+    cx.spawn(async (cx) => {
       for (;;) {
         try {
           const changed = await watchFolder(AGY_CONVERSATIONS());
-          if (changed.length) this.agyChange = now();
+          if (changed.length) {
+            this.agyChange = now();
+            this.load(cx);
+          }
         } catch {
           return; // no agy folder (or no watch slots): the timer pace still applies
         }
@@ -254,7 +417,7 @@ export default class AgentUsage extends View {
       .hover((s) => s.bg(t.hover).text_color(t.muted))
       .on_click((_e, cx) => { localStorage.setItem(key, open ? "0" : "1"); cx.notify(); })
       .child(div().w(10).child(open ? "▾" : "▸"))
-      .child(div().child(id === "claude" ? `${live.length} agents · context left` : `${live.length} agents`));
+      .child(div().child(id === "claude" || id === "antigravity" ? `${live.length} agents · context left` : `${live.length} agents`));
     return [toggle, ...(open ? live.map((a) => this.agentRow(a, recFor(a))) : [])];
   }
 
@@ -266,7 +429,7 @@ export default class AgentUsage extends View {
   agentRow(a, rec) {
     const t = theme();
     const color = t[a.status] ?? t.idle;
-    const fresh = rec && now() - rec.at < 6 * 3600;
+    const fresh = rec && now() - rec.at < 24 * 3600;
     const left = fresh ? rec.context?.remaining_percentage : null;
     const name = a.pane_name || `${a.space_name} · ${a.tab_name}`;
     return h_flex().id(`a-${a.address}`).gap(7).items_center().text_size(13).px(4).py(2).rounded(4)
@@ -331,7 +494,7 @@ export default class AgentUsage extends View {
     return v_flex().gap(4)
       .child(this.heading("antigravity", "Antigravity", ago(this.agy?.at)))
       .children(blocks)
-      .children(this.agentList("antigravity", live, () => null));
+      .children(this.agentList("antigravity", live, (a) => this.sessions[a.address]));
   }
 
   render(cx) {

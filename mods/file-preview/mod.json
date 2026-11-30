@@ -1,0 +1,15 @@
+{
+  "place": "none",
+  "title": "File preview",
+  "link_handlers": [
+    {
+      "kind": "file",
+      "pattern": "(?i)\\.(png|jpe?g|gif|webp|heic|heif|avif|bmp|tiff?|ico|icns|svg|psd|dng|cr2|nef|arw|pdf|mov|mp4|m4v|webm|mkv|avi|mp3|m4a|wav|aiff?|flac|ogg|docx?|xlsx?|pptx?|key|pages|numbers|rtf|ttf|otf|woff2?)$"
+    }
+  ],
+  "overlay": {
+    "kind": "dialog",
+    "width": 0.82,
+    "height": 0.86
+  }
+}

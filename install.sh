@@ -60,6 +60,16 @@ if [[ " ${mods[*]} " == *" mobile-preview "* ]]; then
   fi
 fi
 
+if [[ " ${mods[*]} " == *" file-preview "* ]]; then
+  echo "preview-render (used by file-preview)"
+  link "$REPO/preview-render" "$HOME/herdr-plugins/preview-render"
+  if command -v swiftc >/dev/null; then
+    make -C "$REPO/preview-render" build >/dev/null 2>&1 && echo "  built   preview-render/bin/preview-render"
+  else
+    echo "  skip    swiftc not found; install Xcode Command Line Tools, then: make -C $REPO/preview-render build"
+  fi
+fi
+
 if command -v herdr-app >/dev/null; then
   echo "check"
   for m in "${mods[@]}"; do

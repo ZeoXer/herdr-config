@@ -10,6 +10,8 @@
 | `git-links` | ⌘⇧G | 依目前 pane 所在的 git repo，一鍵打開 repo / branch / 資料夾 / commit / PR / issues / CI 網頁；支援 GitHub、GitLab、Bitbucket、Gitea |
 | `mobile-preview` | ⌘⇧E | 彈出視窗選取 berth 部署的前端專案（與 local dev server）：Enter 開啟具真實裝置外框的原生透明浮動預覽窗（10 種裝置：iPhone SE / 17 Pro / 17 Pro Max、Galaxy S25、Pixel 8、iPad mini / Air 11″ / Pro 13″、MacBook Air 13″、1080p 桌機；關閉時自動 focus 回 Herdr）、1~9、0 切換裝置、⌘R 旋轉橫直向 |
 | `agent-usage` | （側邊欄區塊） | 顯示 agent 剩餘用量：Claude 訂閱的 5 小時 / 7 天額度剩餘 % 與重置倒數、每個 Claude agent 的 context 剩餘；Codex 的方案額度；Antigravity 各模型群組（Gemini、Claude/GPT）的 5 小時 / 每週額度。每個 provider 和 agent 都有原生 icon，點 agent 跳過去 |
+| `file-preview` | ⌘ 點終端機裡的檔案路徑 | 置中彈出視窗預覽檔案：圖片（PNG / JPEG / GIF / SVG / HEIC / WebP / RAW…，可縮放）、PDF（←/→ 翻頁）、影音與 Office / iWork 文件（Quick Look 預覽圖，空白鍵開原生 Quick Look）。Markdown、程式碼、CSV 也能預覽（用 `preview.sh <檔案>` 開），但 ⌘ 點這些仍照原本方式開啟。⌘O 用預設 App 開、⌘R 在 Finder 顯示、⌘C 複製路徑 |
+| `preview-render/` | （由 file-preview 呼叫） | Swift 小工具：用 ImageIO / PDFKit / Quick Look 把檔案轉成 PNG 並快取在 `~/.config/herdr-app/preview-cache` |
 | `device-preview/` | Enter（從 mobile-preview） | Swift + WKWebView 寫的透明裝置外框預覽器：金屬邊框、玻璃反光、實體按鍵，模擬 Dynamic Island、打孔鏡頭、Touch ID、MacBook 劉海與選單列、桌機螢幕支架；iPhone / Android / iPad / Mac 各送對應的 User-Agent；`--list` 列出裝置、`--snapshot out.png` 不開視窗直接輸出外框圖，支援 `*.localhost` 與即切裝置 |
 | `docker-dash/` | ⌘O（從 docker-quick） | Go + Bubble Tea 寫的 Docker TUI：containers / images / volumes / networks、compose 分組、CPU/MEM、prune |
 
@@ -47,15 +49,21 @@ repo 可以 clone 在任何位置。如果之後搬動了 repo，symlink 會斷�
 
 內建 layout 會被 Herdr 更新覆蓋，請先複製一份再改：`herdr-app do layout.clone '{"name":"main","as":"my-main"}'`。
 
-### agent-usage 要接上 Claude Code 的 status line 並放進 layout
+### agent-usage 要接上 status line 並放進 layout
 
-Claude 的額度資料來自 Claude Code 的 status line 輸入。在 `~/.claude/settings.json` 加上：
+Claude 的額度與 context 資料來自 Claude Code 的 status line 輸入，Antigravity 的各 agent context 剩餘則來自 `agy` 的 status line 輸入。在 `~/.claude/settings.json` 加上：
 
 ```json
 "statusLine": { "type": "command", "command": "sh ~/herdr-config/mods/agent-usage/claude-statusline.sh" }
 ```
 
-它會把資料寫到 `~/.cache/herdr-agent-usage/claude/`，並照常印出一行 status（`Opus · ctx 37% · 5h 23% · 7d 41%`）。原本已有 status line 的話，把那個指令放進環境變數 `AGENT_USAGE_NEXT`，畫面上就會顯示原本的。資料在 Claude 每次回應時更新，所以閒置太久會顯示「X ago」。Codex 則直接讀 `~/.codex/sessions` 最新的 log；Antigravity 執行 `agy -p /usage --output-format json`（不呼叫模型、不耗 token，有 agy agent 時每 3 分鐘、否則每 15 分鐘一次），兩者都不用設定。
+在 `~/.gemini/antigravity-cli/settings.json` 加上：
+
+```json
+"statusLine": { "type": "command", "command": "sh ~/herdr-config/mods/agent-usage/claude-statusline.sh --provider agy", "stack_with_default": true }
+```
+
+它會把資料寫到 `~/.cache/herdr-agent-usage/<claude|agy>/`，Claude 照常印出一行 status（`Opus · ctx 37% · 5h 23% · 7d 41%`），`agy` 則附加一行 `ctx 37%`（設定環境變數 `AGENT_USAGE_QUIET=1` 可不額外印出）。原本已有 status line 的話，把那個指令放進環境變數 `AGENT_USAGE_NEXT`，畫面上就會顯示原本的。資料在每次回應時更新，所以閒置太久會顯示「X ago」。Codex 則直接讀 `~/.codex/sessions` 最新的 log；Antigravity 的模型額度執行 `agy -p /usage --output-format json`（不呼叫模型、不耗 token，依活躍度每 20 秒～3 分鐘一次），兩者都不用設定。
 
 再在 layout 的側邊欄（例如 `sidebar-lists` column）加一個 block：
 
