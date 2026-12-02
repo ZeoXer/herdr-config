@@ -25,7 +25,10 @@ while [ $# -gt 0 ]; do
 done
 
 input="$(cat)"
-printf '%s' "$input" | HC_TERMINAL_ID="${HC_TERMINAL_ID:-}" AGENT_USAGE_PROVIDER="$provider" AGENT_USAGE_QUIET="${AGENT_USAGE_QUIET:-}" python3 -c '
+# Windows' python3 is often the Store stub that runs nothing; fall back to python.
+py=python3
+python3 -c '' >/dev/null 2>&1 || py=python
+printf '%s' "$input" | PYTHONIOENCODING=utf-8 HC_TERMINAL_ID="${HC_TERMINAL_ID:-}" AGENT_USAGE_PROVIDER="$provider" AGENT_USAGE_QUIET="${AGENT_USAGE_QUIET:-}" "$py" -c '
 import json, os, sys, time, tempfile
 try:
     d = json.loads(sys.stdin.read() or "{}")

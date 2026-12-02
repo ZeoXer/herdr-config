@@ -42,7 +42,7 @@ d="$HOME/.codex/sessions"
 [ -d "$d" ] || exit 0
 find "$d" -name 'rollout-*.jsonl' -mtime -31 -print 2>/dev/null | xargs ls -t 2>/dev/null | head -5 | while read -r f; do
   l=$(grep '"rate_limits"' "$f" | tail -1)
-  if [ -n "$l" ]; then printf '%s\\t%s\\n' "$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f")" "$l"; exit 0; fi
+  if [ -n "$l" ]; then printf '%s\\t%s\\n' "$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")" "$l"; exit 0; fi
 done
 `;
 const AGY_SCRIPT = `PATH="$HOME/.local/bin:$PATH"; command -v agy >/dev/null || exit 0; cd "$HOME" && agy -p /usage --output-format json`;
