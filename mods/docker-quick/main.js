@@ -5,12 +5,13 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { exec, run, theme, props, closeOverlay, notify, home, checking } from "herdr";
+import { exec, run, theme, props, closeOverlay, notify, home, checking, window } from "herdr";
 
 const ROW = 34;
 const LIST_MAX = 380;
 const SHELL = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi";
-const DASHBOARD = () => `${home()}/herdr-plugins/docker-dash/bin/herdr-docker`;
+const DASHBOARD = () =>
+  `${home()}/herdr-plugins/docker-dash/bin/herdr-docker${window().platform === "windows" ? ".exe" : ""}`;
 
 function exitCode(status) {
   const m = /Exited \((\d+)\)/.exec(status ?? "");

@@ -248,11 +248,16 @@ export default class GitLinks extends View {
 
   copy(link, cx) {
     if (!link) return;
-    const cmd = window().platform === "macos" ? 'printf %s "$1" | pbcopy'
+    const platform = window().platform;
+    const cmd = platform === "macos" ? 'printf %s "$1" | pbcopy'
       : 'printf %s "$1" | (wl-copy 2>/dev/null || xclip -selection clipboard 2>/dev/null || xsel -b)';
+    // Windows has no sh: hand the URL to PowerShell as a single-quoted literal.
+    const argv = platform === "windows"
+      ? ["powershell", ["-NoProfile", "-NonInteractive", "-Command", `Set-Clipboard -Value '${link.url.replace(/'/g, "''")}'`]]
+      : ["sh", ["-c", cmd, "sh", link.url]];
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("sh", ["-c", cmd, "sh", link.url], { timeout: 5000 });
+        const r = await exec(argv[0], argv[1], { timeout: 5000 });
         this.message = r.code === 0 ? { text: `Copied ${link.url}`, level: "ok" } : { text: "Couldn't copy", level: "error" };
       } catch (e) {
         this.message = { text: String(e?.message ?? e), level: "error" };
