@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Calendar",
+  "overlay": { "kind": "dialog", "width": 0.9, "height": 0.88 },
+  "palette": [{ "title": "Calendar", "command": "mod.open", "args": { "name": "calendar" }, "words": "行事曆 events google agenda" }]
+}

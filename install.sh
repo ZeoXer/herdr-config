@@ -70,6 +70,16 @@ if [[ " ${mods[*]} " == *" file-preview "* ]]; then
   fi
 fi
 
+if [[ " ${mods[*]} " == *" calendar "* ]]; then
+  echo "calendar-helper (HerdrCalendar.app, used by calendar)"
+  link "$REPO/calendar-helper" "$HOME/herdr-plugins/calendar-helper"
+  if command -v swiftc >/dev/null; then
+    make -C "$REPO/calendar-helper" build >/dev/null 2>&1 && echo "  built   calendar-helper/bin/HerdrCalendar.app"
+  else
+    echo "  skip    swiftc not found; install Xcode Command Line Tools, then: make -C $REPO/calendar-helper build"
+  fi
+fi
+
 if command -v herdr-app >/dev/null; then
   echo "check"
   for m in "${mods[@]}"; do

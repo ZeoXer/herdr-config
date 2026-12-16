@@ -5,3 +5,4 @@ gpui-kit.d.ts
 docker-dash/bin/
 device-preview/bin/
 preview-render/bin/
+calendar-helper/bin/
