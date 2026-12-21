@@ -28,7 +28,7 @@ input="$(cat)"
 # Windows' python3 is often the Store stub that runs nothing; fall back to python.
 py=python3
 python3 -c '' >/dev/null 2>&1 || py=python
-printf '%s' "$input" | PYTHONIOENCODING=utf-8 HC_TERMINAL_ID="${HC_TERMINAL_ID:-}" AGENT_USAGE_PROVIDER="$provider" AGENT_USAGE_QUIET="${AGENT_USAGE_QUIET:-}" "$py" -c '
+printf '%s' "$input" | PYTHONIOENCODING=utf-8 CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-}" HC_TERMINAL_ID="${HC_TERMINAL_ID:-}" AGENT_USAGE_PROVIDER="$provider" AGENT_USAGE_QUIET="${AGENT_USAGE_QUIET:-}" "$py" -c '
 import json, os, sys, time, tempfile
 try:
     d = json.loads(sys.stdin.read() or "{}")
@@ -90,11 +90,21 @@ def merge_window(old_w, new_w):
     if used_pct(new_w) >= used_pct(old_w):
         return new_w, True
     return old_w, False
+# One Claude account per config dir (CLAUDE_CONFIG_DIR, e.g. a second login via an alias).
+cfg = os.environ.get("CLAUDE_CONFIG_DIR") or ""
+acct = "" if not cfg or os.path.realpath(os.path.expanduser(cfg)) == os.path.realpath(os.path.expanduser("~/.claude")) else os.path.basename(os.path.normpath(cfg)).lstrip(".")
+acct_file = "_account.json" if not acct else "_account-" + acct + ".json"
+def acct_label():
+    meta = load_json(os.path.join(os.path.expanduser(cfg), ".claude.json") if acct else os.path.expanduser("~/.claude.json")) or {}
+    o = meta.get("oauthAccount") or {}
+    return o.get("displayName") or o.get("organizationName") or acct or None
+if provider == "claude":
+    rec["account"] = acct
 key = term or ("s-" + sid[:12] if sid else "")
 if key:
     save(key + ".json", rec)
 if provider == "claude" and isinstance(rec["rate_limits"], dict) and rec["rate_limits"]:
-    prev = load_json(os.path.join(base, "_account.json")) or {}
+    prev = load_json(os.path.join(base, acct_file)) or {}
     merged = dict(prev.get("rate_limits") or {})
     updated = False
     for wk, wv in rec["rate_limits"].items():
@@ -104,7 +114,7 @@ if provider == "claude" and isinstance(rec["rate_limits"], dict) and rec["rate_l
         merged[wk] = chosen
         updated = updated or changed
     acc_at = now if (updated or not prev.get("at")) else prev["at"]
-    save("_account.json", {"at": acc_at, "rate_limits": merged})
+    save(acct_file, {"at": acc_at, "account": acct, "label": acct_label(), "rate_limits": merged})
 # Forget terminals not heard from in two days.
 for n in os.listdir(base):
     p = os.path.join(base, n)

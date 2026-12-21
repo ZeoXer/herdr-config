@@ -211,7 +211,7 @@ const agyGroupName = (name) => name.replace(/\s+models?$/i, "").replace(/ and /g
 export default class AgentUsage extends View {
   init(_props, cx) {
     this.width = 240;
-    this.claude = null; // { at, rate_limits }
+    this.claude = {}; // account ("" = ~/.claude, else CLAUDE_CONFIG_DIR's name) -> { at, label, rate_limits }
     this.sessions = {}; // terminal address -> statusline record
     this.codex = null; // { at, rate_limits }
     this.agy = null; // { at, groups }
@@ -237,7 +237,15 @@ export default class AgentUsage extends View {
   load(cx) {
     cx.spawn(async (cx) => {
       const t = now();
-      let account = parseJSON(await readTextFile(`${this.dir("claude")}/_account.json`).catch(() => null));
+      // One _account[-<name>].json per Claude login (see claude-statusline.sh).
+      const accounts = {};
+      const ls = await exec("sh", ["-c", 'cd "$1" 2>/dev/null && ls _account*.json 2>/dev/null', "sh", this.dir("claude")], { timeout: 5000 }).catch(() => null);
+      for (const f of (ls?.stdout ?? "").split("\n").map((x) => x.trim()).filter(Boolean)) {
+        const acc = parseJSON(await readTextFile(`${this.dir("claude")}/${f}`).catch(() => null));
+        if (!acc) continue;
+        const key = f === "_account.json" ? "" : f.slice("_account-".length, -".json".length);
+        accounts[key] = acc;
+      }
       const sessions = { ...this.sessions };
       const seen = new Set();
       const liveAgy = [];
@@ -251,12 +259,15 @@ export default class AgentUsage extends View {
         const rec = parseJSON(await readTextFile(`${this.dir(cacheDir)}/${a.address}.json`).catch(() => null));
         if (!rec) continue;
         if (!sessions[a.address] || rec.at >= (sessions[a.address].at ?? 0)) sessions[a.address] = rec;
-        if (p === "claude") account = mergeAccountLimits(account, rec, t);
+        if (p === "claude") {
+          const k = rec.account ?? "";
+          accounts[k] = { ...(accounts[k] ?? {}), ...mergeAccountLimits(accounts[k], rec, t) };
+        }
       }
       for (const k of Object.keys(sessions)) {
         if (!seen.has(k)) delete sessions[k];
       }
-      this.claude = account;
+      this.claude = accounts;
       this.sessions = sessions;
       cx.notify();
 
@@ -444,18 +455,28 @@ export default class AgentUsage extends View {
   }
 
   claudeSection(live) {
-    const rl = this.claude?.rate_limits;
-    if (!rl && !live.length) return null;
+    // Default account first, then the others by name; only those with limits.
+    const accts = Object.entries(this.claude ?? {})
+      .filter(([, a]) => a?.rate_limits)
+      .sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
+    if (!accts.length && !live.length) return null;
     const rows = [];
-    if (rl) {
-      rows.push(this.limitRow("c-5h", "5h", remaining(rl.five_hour)));
-      rows.push(this.limitRow("c-7d", "7d", remaining(rl.seven_day)));
-      if (rl.spend_limit) rows.push(this.limitRow("c-spend", "$", remaining(rl.spend_limit)));
-    } else {
-      rows.push(this.hint("Waiting for Claude Code's status line…"));
+    for (const [k, acc] of accts) {
+      const rl = acc.rate_limits;
+      const id = k || "default";
+      if (accts.length > 1) {
+        rows.push(h_flex().gap(6).items_center()
+          .child(div().flex_1().truncate().child(this.subheading(acc.label || k || "default")))
+          .when(this.width >= 160, (el) => el.child(div().text_size(12).text_color(theme().dim).pt(2).child(ago(acc.at)))));
+      }
+      rows.push(this.limitRow(`c-${id}-5h`, "5h", remaining(rl.five_hour)));
+      rows.push(this.limitRow(`c-${id}-7d`, "7d", remaining(rl.seven_day)));
+      if (rl.spend_limit) rows.push(this.limitRow(`c-${id}-spend`, "$", remaining(rl.spend_limit)));
     }
+    if (!accts.length) rows.push(this.hint("Waiting for Claude Code's status line…"));
+    const latest = Math.max(0, ...accts.map(([, a]) => a.at ?? 0)) || null;
     return v_flex().gap(4)
-      .child(this.heading("claude", "Claude", ago(this.claude?.at)))
+      .child(this.heading("claude", "Claude", accts.length > 1 ? "" : ago(latest)))
       .children(rows.filter(Boolean))
       .children(this.agentList("claude", live, (a) => this.sessions[a.address]));
   }
