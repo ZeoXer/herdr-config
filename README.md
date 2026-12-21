@@ -13,6 +13,7 @@
 | `agent-usage` | （側邊欄區塊） | 顯示 agent 剩餘用量：Claude 訂閱的 5 小時 / 7 天額度剩餘 % 與重置倒數、每個 Claude agent 的 context 剩餘；Codex 的方案額度；Antigravity 各模型群組（Gemini、Claude/GPT）的 5 小時 / 每週額度。每個 provider 和 agent 都有原生 icon，點 agent 跳過去 |
 | `file-preview` | ⌘ 點終端機裡的檔案路徑 | 置中彈出視窗預覽檔案：圖片（PNG / JPEG / GIF / SVG / HEIC / WebP / RAW…，可縮放）、PDF（←/→ 翻頁）、影音與 Office / iWork 文件（Quick Look 預覽圖，空白鍵開原生 Quick Look）。Markdown、程式碼、CSV 也能預覽（用 `preview.sh <檔案>` 開），但 ⌘ 點這些仍照原本方式開啟。⌘O 用預設 App 開、⌘R 在 Finder 顯示、⌘C 複製路徑 |
 | `deploy` | ⌘⇧U | 部署目前分頁所在的專案：顯示 git 狀態（commit、落後/超前、還沒 commit 的檔案）和這個專案的部署目標，L 切換要不要包含本機修改（不包含就先暫存、部署完放回）、P 先拉最新、D 只檢查不部署，↵ 在新分頁跑部署、結束時跳系統通知。每個專案怎麼部署寫在 `~/.config/herdr-app/deploy.json`（E 打開）；沒寫的會從 `package.json` 的 deploy 指令、wrangler、fly 猜，猜的要按兩次 ↵（S 存進設定檔）。放回修改有衝突時會停下來，不會自己合併 |
+| `jira` | ⌘⇧J | 看 Jira 單、改單、開單：左邊是我的 / 全部 / 各專案的清單，右邊是內容和留言。S 改狀態、C 留言、A 負責人、P 優先級、D 到期日、N 開單或子任務；↵ 選 Claude / Codex / Antigravity，在專案資料夾開新分頁把單交給它，並轉成進行中。網頁授權或 API token 登入，可以切換多個帳號，憑證存在 macOS 鑰匙圈 |
 | `help-plus` | ⌘/ | 所有快捷鍵一覽：上面是每個 mod 的開啟鍵與 mod 內快捷鍵，下面是 keys.json 其餘的 Herdr 快捷鍵（中文說明、分組），打字篩選。在任一 mod 裡按 `?` 只看那個 mod 的清單，Esc 回到原本的畫面 |
 | `preview-render/` | （由 file-preview 呼叫） | Swift 小工具：用 ImageIO / PDFKit / Quick Look 把檔案轉成 PNG 並快取在 `~/.config/herdr-app/preview-cache` |
 | `calendar-helper/` | （由 calendar 呼叫） | Swift + EventKit 寫的小 app（HerdrCalendar.app），用 `open` 啟動，讓 macOS 以它自己的名義要求行事曆權限（Herdr.app 沒有宣告行事曆用途），把活動輸出成 JSON |
@@ -41,6 +42,7 @@ repo 可以 clone 在任何位置。如果之後搬動了 repo，symlink 會斷�
 "cmd-shift-g": "mod.open:git-links",
 "cmd-shift-c": "mod.open:calendar",
 "cmd-shift-u": "mod.open:deploy",
+"cmd-shift-j": "mod.open:jira",
 "cmd-/": "mod.open:help-plus"
 ```
 
@@ -82,6 +84,15 @@ calendar 第一次讀取時，macOS 會詢問「Herdr Calendar」能否存取行
 ```
 
 只有 `run` 是必填。`dryRun` 有給才出現 D；`includeLocal: true` 讓這個目標預設包含本機修改；`confirm` 部署前再問一次；`status` 的第一行輸出顯示在目標下面；`cwd` 是在專案裡的子資料夾執行。部署由 `mods/deploy/run.sh` 在新分頁執行，目前只支援 macOS 和 Linux（要有 bash）。
+
+### jira 的登入和設定
+
+第一次開啟時選登入方式（需要 macOS 和 PATH 上的 node）：
+
+- **API token**：在 [Atlassian 帳號設定](https://id.atlassian.com/manage-profile/security/api-tokens) 建一個，貼上 Email 和 token。
+- **網頁授權**：在 [開發者網站](https://developer.atlassian.com/console/myapps/) 建一個 OAuth 2.0 app（只要一次），Jira API 勾 `read:jira-work`、`write:jira-work`、`read:jira-user`，Callback URL 填 `http://localhost:47823/callback`。
+
+憑證只存在鑰匙圈（服務名稱 `herdr-jira`）。帳號清單和每個專案的資料夾在 `~/.config/herdr-app/jira.json`，在 mod 裡按 U 和 F 修改；按 G 可以只看一個專案。交給 AI 時，每個登入過的 Claude 帳號（`~/.claude` 和用 `CLAUDE_CONFIG_DIR` 指定的 `~/.claude-<名稱>`）各列一行，每個專案會記住上次選的。測試：`node --test mods/jira/text.test.mjs`。
 
 ### docker-watch 要放進 layout
 

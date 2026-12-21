@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Jira",
+  "overlay": { "kind": "dialog", "width": 0.88, "height": 0.86 },
+  "palette": [{ "title": "Jira", "command": "mod.open", "args": { "name": "jira" }, "words": "jira issue ticket 單 任務 工作 atlassian" }]
+}
