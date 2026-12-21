@@ -1,0 +1,8 @@
+{
+  "title": "Agent 用量",
+  "about": "側邊欄區塊：Claude / Codex / Antigravity 剩餘額度",
+  "keys": [
+    ["點 agent", "跳到那個 agent"],
+    ["點 ▸", "展開 / 收合 agent 列表"]
+  ]
+}

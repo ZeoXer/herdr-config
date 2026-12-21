@@ -1,0 +1,15 @@
+{
+  "title": "Docker 快速操作",
+  "about": "找一個 container 並對它做事",
+  "keys": [
+    ["打字", "篩選 container"],
+    ["↑ ↓", "選擇"],
+    ["↵", "在新分頁看日誌（docker-logs）"],
+    ["⌘E", "開 shell"],
+    ["⌘S", "啟動 / 停止"],
+    ["⌘R", "重新啟動"],
+    ["⌘O", "完整 dashboard（docker-dash TUI）"],
+    ["?", "這份清單（篩選框空白時）"],
+    ["Esc", "關閉"]
+  ]
+}

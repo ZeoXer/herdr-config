@@ -11,11 +11,19 @@ import {
   theme,
   props,
   closeOverlay,
+  openOverlay,
   home,
   checking,
   shared,
   setShared,
 } from "herdr";
+
+// "?" shows this mod's keys in help-plus; Esc there comes back here.
+const isHelpKey = (e) => e.key === "?" || (e.key === "/" && e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control);
+function showKeys(name, back) {
+  openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: name, back } });
+  if (back) closeOverlay(props().overlay);
+}
 
 // berth is found by name: $BERTH_BIN, else `berth` on the login shell's PATH (e.g. ~/.local/bin).
 const FIND_BERTH = 'b="${BERTH_BIN:-$(command -v berth)}"; [ -x "$b" ] || b="$HOME/.local/bin/berth"; [ -x "$b" ] && printf %s "$b"';
@@ -390,6 +398,7 @@ export default class MobilePreview extends View {
       .on_key_down((e, cx) => {
         const k = e.key;
         const ctrl = e.modifiers.platform || e.modifiers.control;
+        if (isHelpKey(e) && /^\??$/.test(this.input.value())) { cx.stop_propagation(); return showKeys("mobile-preview", "mobile-preview"); }
         if (k === "escape") return this.close();
         // Enter also works after a click took focus off the search box.
         if (k === "enter" && sel) {
@@ -467,6 +476,20 @@ export default class MobilePreview extends View {
                   })
                   .child(this.landscape ? "橫向" : "直向"),
               ),
+          )
+          // Keys button
+          .child(
+            div()
+              .id("mp-keys")
+              .px(6)
+              .py(2)
+              .rounded(5)
+              .text_size(11)
+              .text_color(t.dim)
+              .cursor_pointer()
+              .hover((st) => st.bg(t.hover).text_color(t.foreground))
+              .on_click(() => showKeys("mobile-preview", "mobile-preview"))
+              .child("?"),
           )
           // Esc button
           .child(

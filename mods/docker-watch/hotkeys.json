@@ -1,0 +1,7 @@
+{
+  "title": "Docker 監看",
+  "about": "背景執行：container 當機 / OOM / unhealthy 時通知",
+  "keys": [
+    ["點通知", "打開那個 container 的日誌"]
+  ]
+}

@@ -9,7 +9,14 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, Scrollbar } from "gpui-base";
-import { exec, theme, props, closeOverlay, notify, home, readTextFile, checking } from "herdr";
+import { exec, theme, props, closeOverlay, openOverlay, notify, home, readTextFile, checking } from "herdr";
+
+// "?" shows this mod's keys in help-plus; Esc there comes back here.
+const isHelpKey = (e) => e.key === "?" || (e.key === "/" && e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control);
+function showKeys(name, back) {
+  openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: name, back } });
+  if (back) closeOverlay(props().overlay);
+}
 
 const HOUR = 46;          // px per hour in day/week views
 const DAY = 86400000;
@@ -539,7 +546,7 @@ export default class Calendar extends View {
     else left = div();
     return h_flex().flex_none().items_center().gap(10).pt(6).border_t(1).border_color(t.border).text_size(11)
       .child(div().flex_1().min_w(0).child(left))
-      .child(div().flex_none().text_color(t.dim).child("←→ 移動 · t 今天 · d/w/m 檢視 · r 重新整理"));
+      .child(div().flex_none().text_color(t.dim).child("←→ 移動 · t 今天 · d/w/m 檢視 · r 重新整理 · ? 快捷鍵"));
   }
 
   render() {
@@ -555,6 +562,7 @@ export default class Calendar extends View {
         const k = e.key;
         const mod = e.modifiers.platform || e.modifiers.control;
         if (mod) return;
+        if (isHelpKey(e)) { cx.stop_propagation(); return showKeys("calendar", "calendar"); }
         if (k === "escape") { if (this.sel) this.select(null); else return this.close(); }
         else if (k === "left" || k === "h") this.move(-1, cx);
         else if (k === "right" || k === "l") this.move(1, cx);

@@ -7,7 +7,14 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, closeOverlay, notify, focused, spaces, window, checking, shared, setShared } from "herdr";
+import { exec, theme, props, closeOverlay, openOverlay, notify, focused, spaces, window, checking, shared, setShared } from "herdr";
+
+// "?" shows this mod's keys in help-plus; Esc there comes back here.
+const isHelpKey = (e) => e.key === "?" || (e.key === "/" && e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control);
+function showKeys(name, back) {
+  openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: name, back } });
+  if (back) closeOverlay(props().overlay);
+}
 
 const ROW = 36;
 
@@ -342,6 +349,7 @@ export default class GitLinks extends View {
       .on_key_down((e, cx) => {
         const k = e.key;
         const mod = e.modifiers.platform || e.modifiers.control;
+        if (isHelpKey(e)) { cx.stop_propagation(); return showKeys("git-links", "git-links"); }
         if (k === "escape") return this.close();
         if (k === "down" && links.length) this.at = (this.at + 1) % links.length;
         else if (k === "up" && links.length) this.at = (this.at + links.length - 1) % links.length;
@@ -379,7 +387,7 @@ export default class GitLinks extends View {
         h_flex().items_center().pt(6).border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
           .child(div().flex_1().truncate().when(!!this.message, (d) => d.text_color(msgColor[this.message.level])).child(
             this.message ? this.message.text
-              : `letter / ↵ open · ⇧letter / ⌘C copy${this.remotes.length > 1 ? " · ⇥ remote" : ""}`)),
+              : `letter / ↵ open · ⇧letter / ⌘C copy${this.remotes.length > 1 ? " · ⇥ remote" : ""} · ? keys`)),
       );
   }
 }

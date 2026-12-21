@@ -12,6 +12,7 @@
 | `mobile-preview` | ⌘⇧E | 彈出視窗選取 berth 部署的前端專案（與 local dev server）：Enter 開啟具真實裝置外框的原生透明浮動預覽窗（10 種裝置：iPhone SE / 17 Pro / 17 Pro Max、Galaxy S25、Pixel 8、iPad mini / Air 11″ / Pro 13″、MacBook Air 13″、1080p 桌機；關閉時自動 focus 回 Herdr）、1~9、0 切換裝置、⌘R 旋轉橫直向 |
 | `agent-usage` | （側邊欄區塊） | 顯示 agent 剩餘用量：Claude 訂閱的 5 小時 / 7 天額度剩餘 % 與重置倒數、每個 Claude agent 的 context 剩餘；Codex 的方案額度；Antigravity 各模型群組（Gemini、Claude/GPT）的 5 小時 / 每週額度。每個 provider 和 agent 都有原生 icon，點 agent 跳過去 |
 | `file-preview` | ⌘ 點終端機裡的檔案路徑 | 置中彈出視窗預覽檔案：圖片（PNG / JPEG / GIF / SVG / HEIC / WebP / RAW…，可縮放）、PDF（←/→ 翻頁）、影音與 Office / iWork 文件（Quick Look 預覽圖，空白鍵開原生 Quick Look）。Markdown、程式碼、CSV 也能預覽（用 `preview.sh <檔案>` 開），但 ⌘ 點這些仍照原本方式開啟。⌘O 用預設 App 開、⌘R 在 Finder 顯示、⌘C 複製路徑 |
+| `help-plus` | ⌘/ | 所有快捷鍵一覽：上面是每個 mod 的開啟鍵與 mod 內快捷鍵，下面是 keys.json 其餘的 Herdr 快捷鍵（中文說明、分組），打字篩選。在任一 mod 裡按 `?` 只看那個 mod 的清單，Esc 回到原本的畫面 |
 | `preview-render/` | （由 file-preview 呼叫） | Swift 小工具：用 ImageIO / PDFKit / Quick Look 把檔案轉成 PNG 並快取在 `~/.config/herdr-app/preview-cache` |
 | `calendar-helper/` | （由 calendar 呼叫） | Swift + EventKit 寫的小 app（HerdrCalendar.app），用 `open` 啟動，讓 macOS 以它自己的名義要求行事曆權限（Herdr.app 沒有宣告行事曆用途），把活動輸出成 JSON |
 | `device-preview/` | Enter（從 mobile-preview） | Swift + WKWebView 寫的透明裝置外框預覽器：金屬邊框、玻璃反光、實體按鍵，模擬 Dynamic Island、打孔鏡頭、Touch ID、MacBook 劉海與選單列、桌機螢幕支架；iPhone / Android / iPad / Mac 各送對應的 User-Agent；`--list` 列出裝置、`--snapshot out.png` 不開視窗直接輸出外框圖，支援 `*.localhost` 與即切裝置 |
@@ -37,8 +38,22 @@ repo 可以 clone 在任何位置。如果之後搬動了 repo，symlink 會斷�
 ```json
 "cmd-shift-d": "mod.open:docker-quick",
 "cmd-shift-g": "mod.open:git-links",
-"cmd-shift-c": "mod.open:calendar"
+"cmd-shift-c": "mod.open:calendar",
+"cmd-/": "mod.open:help-plus"
 ```
+
+（內建的 Herdr 說明可以改綁到別的鍵，例如 `"cmd-shift-/": "app.help"`。）
+
+### 新增 mod 的快捷鍵說明
+
+在 mod 資料夾放一個 `hotkeys.json`，help-plus 就會自動列出來，開啟鍵從 keys.json 讀：
+
+```json
+{ "title": "Docker 快速操作", "about": "找一個 container 並對它做事",
+  "keys": [["↵", "看日誌"], ["⌘E", "開 shell"], ["?", "這份清單"]] }
+```
+
+mod 裡要支援 `?`，就在 `on_key_down` 開 `openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: "<名稱>", back: "<名稱>" } })` 並關掉自己（可參考 `docker-quick/main.js` 的 `showKeys`）。
 
 calendar 第一次讀取時，macOS 會詢問「Herdr Calendar」能否存取行事曆，按允許即可；之後可以在 系統設定 › 隱私權與安全性 › 行事曆 管理。
 

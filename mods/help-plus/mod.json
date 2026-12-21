@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "快捷鍵",
+  "overlay": { "kind": "dialog", "width": 760, "height": 0.86 },
+  "palette": [{ "title": "快捷鍵說明（help-plus）", "command": "mod.open", "args": { "name": "help-plus" }, "words": "help keys shortcuts keybinds 快捷鍵 說明" }]
+}

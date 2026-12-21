@@ -11,7 +11,10 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, props, settings, nextCommand, checking, shared, setShared } from "herdr";
+import { exec, theme, props, settings, nextCommand, checking, shared, setShared, openOverlay } from "herdr";
+
+// "?" shows this tab's keys in help-plus.
+const isHelpKey = (e) => e.key === "?" || (e.key === "/" && e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control);
 
 const POLL_MS = 1500;
 const MAX_ENTRIES = 5000;
@@ -338,6 +341,12 @@ export default class DockerLogs extends View {
       .on_modifiers_changed((e) => { this.mods = e.modifiers; })
       .on_key_down((e, cx) => {
         const cmd = e.modifiers.platform || e.modifiers.control;
+        if (isHelpKey(e) && /^\??$/.test(this.input.value())) {
+          if (this.input.value()) this.input.set_value("");
+          cx.stop_propagation();
+          openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: "docker-logs" } });
+          return;
+        }
         if (cmd && e.key === "c" && nSel) this.copy(cx);
         else if (cmd && e.key === "a") list.forEach((x) => this.selected.add(x.id));
         else if (e.key === "escape") { this.selected.clear(); this.note = null; }
@@ -388,7 +397,7 @@ export default class DockerLogs extends View {
           .child(div().flex_1().truncate().when(!!this.note, (d) => d.text_color(this.note.error ? t.ansi1 : t.ansi2))
             .child(this.note ? this.note.text : nSel
               ? `${nSel} selected · ⌘C copy · Esc clear`
-              : "Click to select · ⇧-click range · ⌘-click add/remove · ⌘A all"))
+              : "Click to select · ⇧-click range · ⌘-click add/remove · ⌘A all · ? keys"))
           .child(div().child(this.follow ? "following" : "paused · End to follow")),
       );
   }

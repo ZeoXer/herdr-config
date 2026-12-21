@@ -10,7 +10,14 @@
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
-import { exec, home, appHome, props, closeOverlay, readTextFile, settings, theme, checking, notify } from "herdr";
+import { exec, home, appHome, props, closeOverlay, openOverlay, readTextFile, settings, theme, checking, notify } from "herdr";
+
+// "?" shows this mod's keys in help-plus; Esc there comes back here.
+const isHelpKey = (e) => e.key === "?" || (e.key === "/" && e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control);
+function showKeys(name, back) {
+  openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: name, back } });
+  if (back) closeOverlay(props().overlay);
+}
 
 const RENDER = () => `${home()}/herdr-plugins/preview-render/bin/preview-render`;
 const CACHE = "preview-cache"; // under appHome(), where image() can read
@@ -165,6 +172,7 @@ export default class FilePreview extends View {
 
   onKey(e, cx) {
     const k = e.key, cmd = e.modifiers.platform || e.modifiers.control;
+    if (isHelpKey(e)) { cx.stop_propagation(); return showKeys("file-preview", "file-preview"); }
     if (k === "escape") return this.close();
     if (cmd && k === "o") this.openApp();
     else if (k === "enter") this.openApp();
@@ -240,7 +248,8 @@ export default class FilePreview extends View {
       .child(this.button("ql", "Quick Look", "␣", () => this.quickLook()))
       .child(this.button("open", "Open", "⌘O", () => this.openApp()))
       .child(this.button("reveal", "Finder", "⌘R", () => this.reveal()))
-      .child(this.button("copy", "Copy path", "⌘C", () => this.copyPath()));
+      .child(this.button("copy", "Copy path", "⌘C", () => this.copyPath()))
+      .child(this.button("keys", "?", null, () => showKeys("file-preview", "file-preview")));
   }
 
   // A checkerboard-ish backdrop so transparent images read as transparent.

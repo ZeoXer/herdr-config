@@ -5,7 +5,14 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { exec, run, theme, props, closeOverlay, notify, home, checking, window } from "herdr";
+import { exec, run, theme, props, closeOverlay, openOverlay, notify, home, checking, window } from "herdr";
+
+// "?" shows this mod's keys in help-plus; Esc there comes back here.
+const isHelpKey = (e) => e.key === "?" || (e.key === "/" && e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control);
+function showKeys(name, back) {
+  openOverlay({ mod: "help-plus", kind: "dialog", width: 760, height: 0.86, props: { mod: name, back } });
+  if (back) closeOverlay(props().overlay);
+}
 
 const ROW = 34;
 const LIST_MAX = 380;
@@ -262,6 +269,7 @@ export default class DockerQuick extends View {
         const k = e.key;
         // ⌘ on macOS; ⌃ keeps working too
         const ctrl = e.modifiers.platform || e.modifiers.control;
+        if (isHelpKey(e) && /^\??$/.test(this.input.value())) { cx.stop_propagation(); return showKeys("docker-quick", "docker-quick"); }
         if (k === "escape") return this.close();
         if (k === "down" && list.length) this.at = (this.at + 1) % list.length;
         else if (k === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
@@ -291,7 +299,7 @@ export default class DockerQuick extends View {
       .child(
         h_flex().items_center().gap(10).pt(4).border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
           .child(div().flex_1().truncate().when(!!this.message, (d) => d.text_color(msgColor[this.message.level])).child(
-            this.message ? this.message.text : "↵ logs · ⌘E shell · ⌘S start/stop · ⌘R restart",
+            this.message ? this.message.text : "↵ logs · ⌘E shell · ⌘S start/stop · ⌘R restart · ? keys",
           ))
           .child(div().id("dq-dashboard").px(8).py(3).rounded(6).text_color(t.muted).cursor_pointer()
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
