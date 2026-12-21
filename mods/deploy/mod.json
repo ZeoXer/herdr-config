@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Deploy",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 680, "height": 0.8 },
+  "palette": [{ "title": "Deploy this project", "command": "mod.open", "args": { "name": "deploy" }, "words": "部署 deploy release ship cloudflare pages wrangler" }]
+}
