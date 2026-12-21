@@ -350,13 +350,14 @@ export default class Calendar extends View {
         .when(allDay(d).length > 4, (el) => el.child(div().text_size(10.5).text_color(t.dim).px(4).child(`+${allDay(d).length - 4}`)))));
 
     // 24 hour rows (scroll_to_item targets), then the day columns laid over them.
+    // The columns are absolute, so they must start at the same pt(8) as the rows.
     const hours = [];
     for (let h = 0; h < 24; h++) {
       hours.push(h_flex().h(HOUR).flex_none()
         .child(div().w(GUTTER).flex_none().pr(8).text_size(10.5).text_color(t.dim).mt(-7).text_right().child(h ? `${pad(h)}:00` : ""))
         .child(div().flex_1().h_full().border_t(1).border_color(alpha(t.border, 0.6))));
     }
-    const cols = h_flex().absolute().top(0).bottom(0).left(GUTTER).right(0).children(days.map((d, i) => {
+    const cols = h_flex().absolute().top(8).bottom(0).left(GUTTER).right(0).children(days.map((d, i) => {
       const list = timed(d);
       const isToday = d === today;
       return div().relative().flex_1().min_w(0).h_full().border_l(1).border_color(alpha(t.border, 0.6))
