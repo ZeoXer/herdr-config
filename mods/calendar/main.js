@@ -289,9 +289,33 @@ export default class Calendar extends View {
         .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc"));
   }
 
+  // Google accounts among the calendar sources, by email: the source's own title
+  // when it is one, else the account's primary calendar (titled with the email).
+  accounts() {
+    const by = new Map();
+    for (const c of this.data?.calendars ?? []) {
+      if (/^(Default|Other|Subscribed Calendars|iCloud|On My Mac)$/.test(c.source ?? "")) continue;
+      const email = /@/.test(c.source) ? c.source : /@/.test(c.title) ? c.title : null;
+      if (email && !by.has(c.source)) by.set(c.source, email);
+    }
+    return [...new Set(by.values())];
+  }
+
+  // Google's page choosing which calendars sync to this Mac. Changes there take
+  // a while to reach macOS; r (refresh) asks it to sync sooner.
+  openSyncSettings(email) {
+    this.openUrl(`https://calendar.google.com/calendar/syncselect?authuser=${encodeURIComponent(email)}`);
+    this.message = `已開啟 ${email} 的同步設定，存檔後按 r 重新同步`;
+  }
+
   calendarsBar(t) {
     const cals = this.data?.calendars ?? [];
     if (!cals.length) return null;
+    const accts = this.accounts().map((email, i) => h_flex().id(`sync-${i}`).items_center().gap(4).px(7).py(2).rounded(10)
+      .cursor_pointer().text_size(11).text_color(t.dim).border(1).border_color(t.border)
+      .hover((s) => s.bg(t.selected).text_color(t.foreground))
+      .on_click((_e, cx) => { this.openSyncSettings(email); cx.notify(); })
+      .child("⚙ 同步設定").child(div().text_size(10.5).child(email.split("@")[0])));
     return h_flex().flex_wrap().gap(6).flex_none().children(cals.map((c, i) => {
       const off = this.hidden.has(c.id);
       return h_flex().id(`cal-${i}`).items_center().gap(5).px(7).py(2).rounded(10).cursor_pointer()
@@ -302,7 +326,7 @@ export default class Calendar extends View {
         .child(div().when(off, (d) => d.line_through()).child(c.title))
         .when(!!c.source && c.source !== c.title && !/^(Default|Other|Subscribed Calendars)$/.test(c.source),
           (el) => el.child(div().text_color(t.dim).text_size(10.5).child(c.source)));
-    }));
+    }).concat(accts.length ? [div().flex_1()] : [], accts));
   }
 
   chip(t, e, id, withTime) {
