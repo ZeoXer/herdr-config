@@ -45,7 +45,7 @@ find "$d" -name 'rollout-*.jsonl' -mtime -31 -print 2>/dev/null | xargs ls -t 2>
   if [ -n "$l" ]; then printf '%s\\t%s\\n' "$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")" "$l"; exit 0; fi
 done
 `;
-const AGY_SCRIPT = `PATH="$HOME/.local/bin:$PATH"; command -v agy >/dev/null || exit 0; cd "$HOME" && agy -p /usage --output-format json`;
+const AGY_SCRIPT = `PATH="$HOME/.local/bin:$PATH"; command -v agy >/dev/null || exit 0; cd "$HOME" && BROWSER=false agy -p /usage --output-format json`;
 const AGY_CONTEXT_PY = `
 import glob, json, os, re, shutil, sqlite3, subprocess
 locks = glob.glob(os.path.expanduser("~/.gemini/antigravity-cli/presence/*.lock"))
@@ -218,6 +218,8 @@ export default class AgentUsage extends View {
     this.agyLast = 0; // seconds; last /usage started
     this.agySig = ""; // agy agents' status+seq at that time
     this.agyBusy = false;
+    this.agyPaused = false; // stop polling after auth failure / timeout to avoid spamming browser login tabs
+    this.agyError = null;
     this.agyCtxBusy = false;
     this.agyChange = 0; // seconds; last write by any agy run
     if (checking()) return;
@@ -339,9 +341,13 @@ export default class AgentUsage extends View {
   }
 
   // Poll right after an agy agent changes (a turn ended, one started or quit), else on a
-  // pace that follows how busy they are.
+  // pace that follows how busy they are. If a previous poll failed or timed out (e.g. expired
+  // Google OAuth), stay paused until an actual agy conversation writes again or the user retries.
   agyDue() {
     if (this.agyBusy) return false;
+    if (this.agyPaused) {
+      return this.agyChange > this.agyLast && now() - this.agyChange >= AGY_SETTLED_S;
+    }
     const live = agents().filter((a) => providerOf(a) === "antigravity");
     const since = now() - this.agyLast;
     if (this.agySignature() !== this.agySig) return since >= 3;
@@ -360,10 +366,21 @@ export default class AgentUsage extends View {
       try {
         const r = await exec("sh", ["-c", AGY_SCRIPT], { timeout: 30000 });
         const groups = parseJSON(r.stdout.trim())?.command?.data?.groups;
-        if (Array.isArray(groups)) this.agy = { at: now(), groups };
-        else if (!this.agy) this.agy = { at: null, groups: [], error: (r.stderr || r.stdout).trim().split("\n")[0] };
+        if (Array.isArray(groups)) {
+          this.agy = { at: now(), groups };
+          this.agyPaused = false;
+          this.agyError = null;
+        } else {
+          const err = (r.stderr || r.stdout).trim().split("\n")[0] || "agy /usage failed";
+          this.agyPaused = true;
+          this.agyError = err;
+          if (!this.agy) this.agy = { at: null, groups: [], error: err };
+        }
       } catch (e) {
-        if (!this.agy) this.agy = { at: null, groups: [], error: String(e?.message ?? e) };
+        const err = String(e?.message ?? e);
+        this.agyPaused = true;
+        this.agyError = /timed?\s*out/i.test(err) ? "timed out (agy login expired?)" : err;
+        if (!this.agy) this.agy = { at: null, groups: [], error: this.agyError };
       }
       this.agyBusy = false;
       cx.notify();
@@ -511,7 +528,22 @@ export default class AgentUsage extends View {
         blocks.push(this.limitRow(`g-${gi}-${bi}`, AGY_WINDOW[b.window] ?? b.window ?? "?", agyRemaining(b)));
       }
     }
-    if (!blocks.length) blocks.push(this.hint(this.agy?.error || "Checking agy /usage…"));
+    if (this.agyPaused) {
+      const t = theme();
+      blocks.push(
+        h_flex().id("agy-retry").gap(4).items_center().text_size(12).text_color(t.dim).px(4).py(1).rounded(4)
+          .hover((s) => s.bg(t.hover).text_color(t.muted))
+          .on_click((_e, cx) => {
+            this.agyPaused = false;
+            this.agyError = null;
+            this.loadAgy(cx);
+            cx.notify();
+          })
+          .child(`Paused (${this.agyError || "check agy login"}) · Retry`)
+      );
+    } else if (!blocks.length) {
+      blocks.push(this.hint(this.agy?.error || "Checking agy /usage…"));
+    }
     return v_flex().gap(4)
       .child(this.heading("antigravity", "Antigravity", ago(this.agy?.at)))
       .children(blocks)
